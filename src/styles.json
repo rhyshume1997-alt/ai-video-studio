@@ -1,0 +1,50 @@
+[
+  {
+    "id": "coaching-cue",
+    "name": "coaching-cue",
+    "label": "Coaching Cue (Calm · Clear)",
+    "seconds": 26,
+    "average": 4.3,
+    "cuts": [3.2, 7.8, 12.6, 17.4, 21.8],
+    "zooms": [3.2, 12.6],
+    "flashes": [],
+    "whips": [],
+    "hook": [0.35]
+  },
+  {
+    "id": "viral-fast",
+    "name": "viral-fast",
+    "label": "Viral Fast Cuts (Punchy · High Energy)",
+    "seconds": 22,
+    "average": 2.2,
+    "cuts": [1.8, 4.0, 6.2, 8.6, 11.0, 13.4, 15.8, 18.2, 20.4],
+    "zooms": [1.8, 6.2, 11.0, 15.8],
+    "flashes": [6.2, 15.8],
+    "whips": [11.0],
+    "hook": [0.3]
+  },
+  {
+    "id": "explainer-clean",
+    "name": "explainer-clean",
+    "label": "Explainer / YouTube Style (Structured)",
+    "seconds": 36,
+    "average": 5.5,
+    "cuts": [4.5, 10.0, 16.0, 22.0, 28.0, 33.0],
+    "zooms": [4.5, 16.0, 28.0],
+    "flashes": [],
+    "whips": [],
+    "hook": [0.4]
+  },
+  {
+    "id": "storytelling",
+    "name": "storytelling",
+    "label": "Storytelling (Relaxed Pacing)",
+    "seconds": 45,
+    "average": 6.5,
+    "cuts": [6.0, 12.5, 19.0, 26.0, 33.0, 40.0],
+    "zooms": [6.0, 26.0],
+    "flashes": [],
+    "whips": [],
+    "hook": [0.4]
+  }
+]

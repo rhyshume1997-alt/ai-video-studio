@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Video Studio</title>
+<style>
+:root{--bg:#0b111c;--card:#121b2b;--line:#23334b;--text:#f8fafc;--muted:#94a3b8;--accent:#3078ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 "Segoe UI",Inter,Arial,sans-serif}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 22px;background:#0f1726;border-bottom:1px solid var(--line)}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+button,select,input,textarea{font:inherit;color:var(--text);background:#0c1422;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+button{cursor:pointer;font-weight:700}button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.big{font-size:17px;padding:14px 24px;border-radius:12px}
+button.on{background:#1d2e4a;border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1040px;margin:0 auto;padding:20px}
+.hero{background:linear-gradient(120deg,#152540,#101929);border:1px solid #2b4263;border-radius:16px;padding:16px 18px;margin-bottom:18px}
+.flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.space{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+textarea{width:100%;resize:vertical}input[type=text]{width:100%}
+label{display:block;margin:10px 0 4px;font-weight:700;color:#e2e8f0}
+.dropzone{display:block;border:2px dashed #3b82f6;border-radius:14px;padding:28px;text-align:center;background:#0c1525;cursor:pointer;margin:12px 0}
+.dropzone:hover{background:#111f38}
+.fxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 14px;margin:12px 0;padding:12px;background:#0b1220;border:1px solid var(--line);border-radius:10px}
+.fxgrid label{display:flex;align-items:center;gap:8px;margin:0;font-weight:500;cursor:pointer}
+.clip-row{display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid var(--line)}
+video{width:100%;max-height:58vh;background:#000;border-radius:12px}
+#status{color:#7dd3fc;font-weight:700;margin-left:auto}#note{color:#fcd34d;min-height:22px;margin-top:8px;font-weight:600}
+small.tip{display:block;color:var(--muted);margin-top:4px}
+</style>
+</head>
+<body>
+<header>
+  <strong style="font-size:18px">AI Video Studio</strong>
+  <nav>
+    <button data-tab="s1" class="on">1 · Add Videos</button>
+    <button data-tab="s2">2 · Say What You Want</button>
+    <button data-tab="s3">3 · Pick a Look</button>
+    <button data-tab="s4">4 · Make My Video</button>
+    <button data-tab="s5">5 · Watch &amp; Fix</button>
+  </nav>
+  <div id="status">Ready</div>
+</header>
+<main>
+  <div class="hero">
+    <div class="flex">
+      <label style="margin:0">AI on your PC:</label>
+      <select id="model"></select>
+      <label style="margin:0">Video type:</label>
+      <select id="format">
+        <option value="reel">Instagram Reel (9:16 Vertical)</option>
+        <option value="short">YouTube Short (9:16 Vertical)</option>
+        <option value="long">YouTube Long Form (16:9 Horizontal)</option>
+      </select>
+      <span class="space"></span>
+      <button id="buildTop" class="primary">Make My Video</button>
+    </div>
+    <small class="tip">Follow steps 1 → 5 above. Everything stays on your computer.</small>
+    <div id="note" role="status"></div>
+  </div>
+
+  <section id="s1">
+    <div class="card">
+      <div class="flex"><h2 style="margin:0">Step 1 · Add your videos &amp; B-roll</h2><span class="space"></span><button class="primary" data-tab="s2">Next: Step 2 →</button></div>
+      <p style="color:var(--muted)">Add your main clips and any extra B-roll. Tick which ones to use, or let the AI pick the best ones for your script.</p>
+      <div class="grid">
+        <label class="dropzone">
+          <strong style="font-size:16px">+ Add Main Videos</strong>
+          <small class="tip">Talking head, demos, main shots</small>
+          <input type="file" id="uploadInput" accept="video/*" multiple hidden>
+        </label>
+        <label class="dropzone" style="border-color:#a855f7">
+          <strong style="font-size:16px">+ Add Extra B-roll</strong>
+          <small class="tip">Cutaways, lifestyle, background clips</small>
+          <input type="file" id="brollInput" accept="video/*" multiple hidden>
+        </label>
+      </div>
+      <div class="flex" style="margin:8px 0">
+        <label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="incMain" checked> Include Main Clips</label>
+        <label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="incBroll" checked> Include Extra B-roll</label>
+        <span class="space"></span>
+        <button id="aiPickClipsBtn" type="button" class="primary">✨ Auto-pick best clips for my script</button>
+      </div>
+      <div id="clipList"></div>
+    </div>
+  </section>
+
+  <section id="s2" hidden>
+    <div class="grid">
+      <div class="card">
+        <div class="flex"><h2 style="margin:0">Step 2 · Prompt &amp; Script</h2><span class="space"></span><button class="primary" data-tab="s3">Next: Step 3 →</button></div>
+        <label>Your prompt — what is this video about? (Write it like texting a friend)</label>
+        <textarea id="brief" rows="3" placeholder="Example: Make a 15 second video comparing waiting for the bench vs swapping to chest press. Keep it clear and punchy."></textarea>
+        <div class="grid" style="gap:10px;margin-top:4px">
+          <div>
+            <label style="color:#86efac">What you DO want</label>
+            <textarea id="wantBox" rows="3" placeholder="e.g. Fast cuts, bold opening hook, clean stat callout, confident tone"></textarea>
+          </div>
+          <div>
+            <label style="color:#fca5a5">What you DON'T want</label>
+            <textarea id="dontWantBox" rows="3" placeholder="e.g. No cheesy hype, no flashing screens, no end card, no emojis"></textarea>
+          </div>
+        </div>
+        <div class="flex" style="margin-top:10px"><button id="planBtn" class="primary">✨ Write script &amp; voiceover from prompt</button></div>
+        <label>Words shown on screen (one short line per shot)</label>
+        <textarea id="script" rows="5" placeholder="Line 1 (Opening hook)&#10;Line 2&#10;Line 3"></textarea>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">Voiceover, Recording &amp; Brand</h2>
+        <label>Voiceover script (pull from prompt or type/paste your own to read aloud)</label>
+        <div class="flex" style="margin:6px 0">
+          <button id="pullVoiceScriptBtn" type="button" class="primary">✨ Pull voiceover script from prompt</button>
+          <button id="copyVoToCaptionsBtn" type="button">Use as on-screen captions</button>
+        </div>
+        <textarea id="voiceScript" rows="4" placeholder="Click 'Pull voiceover script from prompt' above — or type/paste your own script here to read while recording."></textarea>
+        <div class="flex" style="margin:8px 0">
+          <button id="recBtn" class="primary" type="button">🎙️ Record Voiceover</button>
+          <span id="recTimer" style="color:#fca5a5;font-weight:700"></span>
+        </div>
+        <audio id="voicePreview" controls hidden style="width:100%;margin:8px 0"></audio>
+        <label>Or upload a saved voiceover (MP3 / WAV / M4A)</label>
+        <input type="file" id="voiceInput" accept="audio/*">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="useVoice"> Use my voiceover audio</label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="captions" checked> Show words on screen</label>
+        <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+        <label>Your brand or channel name</label>
+        <input type="text" id="brandName" value="MY BRAND">
+        <label>Short tagline (optional)</label>
+        <input type="text" id="brandTagline" value="">
+        <label>Font style</label>
+        <select id="fontStyle" style="width:100%">
+          <option value="modern">Modern Bold (Clean Sans)</option>
+          <option value="impact">Tall Impact (Bold Reels Headline)</option>
+          <option value="serif">Editorial Serif (Classy)</option>
+          <option value="mono">Tech Mono (Documentary / HUD)</option>
+        </select>
+        <label>Your colours</label>
+        <div class="flex" style="gap:12px">
+          <label style="margin:0;font-weight:600">Headers<br><input type="color" id="headerColor" value="#ffffff" style="height:38px;width:66px;padding:2px"></label>
+          <label style="margin:0;font-weight:600">Captions<br><input type="color" id="captionColor" value="#a7d2f4" style="height:38px;width:66px;padding:2px"></label>
+          <label style="margin:0;font-weight:600">Highlight<br><input type="color" id="captionHighlightColor" value="#facc15" style="height:38px;width:66px;padding:2px"></label>
+          <label style="margin:0;font-weight:600">Outline<br><input type="color" id="captionOutlineColor" value="#000000" style="height:38px;width:66px;padding:2px"></label>
+          <label style="margin:0;font-weight:600">Visuals<br><input type="color" id="visualColor" value="#3078ff" style="height:38px;width:66px;padding:2px"></label>
+        </div>
+        <div class="grid" style="gap:10px;margin-top:8px">
+          <div>
+            <label>Caption colour style</label>
+            <select id="captionColorMode" style="width:100%">
+              <option value="highlight">Active Word Highlight (2 Colours)</option>
+              <option value="multi">Multi-Colour Pop (3–4 Colours)</option>
+              <option value="single">Single Clean Colour</option>
+            </select>
+          </div>
+          <div>
+            <label>Caption drop shadow</label>
+            <select id="captionShadow" style="width:100%">
+              <option value="soft">Soft Shadow (Clean)</option>
+              <option value="heavy">Heavy 3D Drop Shadow</option>
+              <option value="glow">Neon Accent Glow</option>
+              <option value="none">No Shadow</option>
+            </select>
+          </div>
+          <div>
+            <label>Caption outline / stroke</label>
+            <select id="captionOutline" style="width:100%">
+              <option value="thin">Thin Outline</option>
+              <option value="bold">Bold Thick Outline</option>
+              <option value="none">No Outline</option>
+            </select>
+          </div>
+          <div>
+            <label>Clip transitions</label>
+            <select id="transition" style="width:100%">
+              <option value="zoom">Punch Zoom Cut</option>
+              <option value="cut">Clean Hard Cut</option>
+              <option value="fade">Smooth Fade</option>
+              <option value="flash">Flash Cut</option>
+              <option value="slide">Slide Push</option>
+              <option value="whip">Fast Whip Pan</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s3" hidden>
+    <div class="card">
+      <div class="flex"><h2 style="margin:0">Step 3 · Pick a look</h2><span class="space"></span><button class="primary" data-tab="s4">Next: Step 4 →</button></div>
+      <p style="color:var(--muted)">Pick one ready-made look below. The app automatically chooses the right graphics for what you’re saying.</p>
+      <label>Editing pace / Primary style</label>
+      <select id="style" style="margin-bottom:10px"></select>
+      <div id="multiRefWrap" style="margin-bottom:10px"></div>
+      <div id="bundles" class="flex" style="margin:10px 0"></div>
+      <details style="margin-top:14px">
+        <summary style="cursor:pointer;color:#7dd3fc;font-weight:700">Want to tick individual built-in effects? (Optional)</summary>
+        <div id="fxGrid" class="fxgrid"></div>
+      </details>
+      <div id="savedCustomFxWrap" style="margin-top:14px"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Add Individual Effects from Your Own Videos</h2>
+      <p style="color:var(--muted)">Got a cool zoom, flash, badge, or transition moment in one of your own clips? Grab that moment once and save it as a reusable checkbox effect.</p>
+      <div class="grid">
+        <div>
+          <label>Effect name</label>
+          <input type="text" id="cfxName" placeholder="e.g. Fast Hook Zoom / My Corner Tag">
+          <label>Pick from your uploaded videos</label>
+          <select id="cfxClip" style="width:100%"></select>
+          <label>Or upload a clip containing this effect</label>
+          <input type="file" id="cfxFile" accept="video/*">
+        </div>
+        <div>
+          <label>Timestamp where the effect happens (optional)</label>
+          <input type="text" id="cfxTime" placeholder="e.g. 0:03">
+          <label>What kind of effect is it?</label>
+          <select id="cfxMotion" style="width:100%">
+            <option value="punch-zoom">Punch Zoom Hit (on cuts)</option>
+            <option value="flash-cut">Flash Cut Hit (bright cut flash)</option>
+            <option value="whip-slide">Fast Whip Slide (kinetic pan)</option>
+            <option value="vignette-pop">Cinematic Focus Vignette</option>
+            <option value="callout-badge">Branded Corner Callout Badge</option>
+            <option value="stat-pop">Stat / Highlight Pop</option>
+          </select>
+          <label>Badge text or note (optional)</label>
+          <input type="text" id="cfxNote" placeholder="e.g. TIP #1 or punchy zoom every beat">
+          <div class="flex" style="margin-top:10px">
+            <button id="saveCfxBtn" type="button" class="primary">+ Save Individual Effect</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Study a YouTube Video, Short, or Reel you like (Reference Analyser)</h2>
+      <p style="color:var(--muted)">Paste a <b>YouTube video</b>, <b>YouTube Short</b>, or <b>Instagram Reel / TikTok</b> link — or upload a saved file — say <b>what you like about it</b>, see its design frame-by-frame, and save it to apply in 1 click.</p>
+      <div class="grid">
+        <div>
+          <label>Reference type</label>
+          <select id="refType" style="width:100%">
+            <option value="youtube">YouTube Long-Form Video (16:9)</option>
+            <option value="reel" selected>Instagram Reel / TikTok (9:16)</option>
+            <option value="short">YouTube Short (9:16)</option>
+          </select>
+          <label>Name this style</label>
+          <input type="text" id="refName" placeholder="e.g. Ali Abdaal Intro / Fast Gym Breakdown">
+          <label>Paste a YouTube, Short, or Reel link</label>
+          <input type="text" id="refLink" placeholder="https://www.youtube.com/watch?v=... or https://www.instagram.com/reel/...">
+          <div class="grid" style="gap:8px">
+            <div>
+              <label>Optional: Start time (for long YouTube)</label>
+              <input type="text" id="refStart" placeholder="e.g. 0:00">
+            </div>
+            <div>
+              <label>Optional: End time</label>
+              <input type="text" id="refEnd" placeholder="e.g. 1:00">
+            </div>
+          </div>
+          <label>Or upload a saved reference video</label>
+          <input type="file" id="refFile" accept="video/*">
+        </div>
+        <div>
+          <label>Quick-pick what you like (click to add)</label>
+          <div class="flex" id="refChips" style="margin:4px 0 8px">
+            <button type="button" class="refChip" data-v="Fast 2-second cuts and punch zooms">+ Fast cuts &amp; zooms</button>
+            <button type="button" class="refChip" data-v="Clean YouTube chapter cards, B-roll cutaways, and clear callouts">+ YouTube explainer look</button>
+            <button type="button" class="refChip" data-v="Bold opening hook with multi-colour active captions">+ Bold hook &amp; captions</button>
+            <button type="button" class="refChip" data-v="Rolling stat numbers, progress bars, and VS comparisons">+ Stats &amp; comparisons</button>
+            <button type="button" class="refChip" data-v="Calm documentary storytelling pace with subtle fade transitions">+ Storytelling pace</button>
+          </div>
+          <label>What do you like about this video? (So the AI copies the exact vibe)</label>
+          <textarea id="refLiked" rows="5" placeholder="Example: I love how this YouTube video opens with a 5-second hook, uses clean B-roll cutaways every 4 seconds, and pops up numbers on screen without clutter."></textarea>
+          <div class="flex" style="margin-top:10px">
+            <button id="analyseRefBtn" class="primary" type="button">✨ Analyse &amp; Save Style</button>
+          </div>
+        </div>
+      </div>
+      <div id="refResult" style="margin-top:14px"></div>
+    </div>
+  </section>
+
+  <section id="s4" hidden>
+    <div class="card">
+      <h2 style="margin-top:0">Step 4 · Make your video</h2>
+      <label>Give this video a name</label>
+      <input type="text" id="title" value="My Video">
+      <p style="color:var(--muted)">When you click the button below, your computer builds a ready-to-post vertical video (plus a DaVinci Resolve file if you want to tweak it later).</p>
+      <button id="buildBtn" class="primary big">Make My Video</button>
+    </div>
+  </section>
+
+  <section id="s5" hidden>
+    <div class="grid">
+      <div class="card">
+        <h2 style="margin-top:0">Step 5 · Watch your finished video</h2>
+        <select id="exportSelect" style="width:100%;margin-bottom:10px"></select>
+        <video id="player" controls playsinline></video>
+        <div class="flex" style="margin-top:12px">
+          <button id="openExportsBtn">Open finished video folder</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">Want to change anything?</h2>
+        <p style="color:var(--muted)">Tell it in plain English what you liked or didn’t like, and click <b>Fix it &amp; remake</b>.</p>
+        <textarea id="reeditNote" rows="4" placeholder="Example: Make it 12 seconds, punchier opening line, remove the end card"></textarea>
+        <div class="flex" style="margin-top:10px">
+          <button id="reeditBtn" class="primary">Fix it &amp; remake</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id), note=t=>$('note').textContent=t;
+let state={clips:[],exports:[],models:[],styles:[]};
+
+function showTab(id){
+  document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!==id);
+  document.querySelectorAll('header nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+const fxDefs=[
+  ['🔥 3D Glass Opening Hook','Use ViralHookCard 3D glass opening hook'],
+  ['🔥 VS Split Comparison','Use SplitVerdict broadcast VS showdown'],
+  ['🔥 Rolling Stat Number Ring','Use StatOdometer rolling number ring'],
+  ['🔥 Key Cue Target HUD','Use FreezeCalloutHUD reticle'],
+  ['🔥 Takeaway Ribbon','Use KineticHighlightBar takeaway'],
+  ['🎬 Camera Viewfinder HUD','Use CameraViewfinder REC HUD'],
+  ['🎬 Rising Progress Bars','Use RisingBarChart progress bars'],
+  ['🎬 Angle Gauge','Use AngleGauge arc'],
+  ['🎬 Tier List Board','Use TierListCard S/A/C ranking'],
+  ['🎬 POV Top Banner','Use PovBanner top pill'],
+  ['🎬 Brand Closing Card','Use EndCardBrand closing card']
+];
+const bundleDefs=[
+  ['🔥 Viral Look (Recommended)',fxDefs.slice(0,5).map(x=>x[0]).concat(['🎬 Brand Closing Card']),true],
+  ['🎬 Reference Reel Look',['🎬 Camera Viewfinder HUD','🎬 Rising Progress Bars','🎬 Angle Gauge','🎬 Tier List Board','🎬 POV Top Banner','🎬 Brand Closing Card'],false],
+  ['Clean & Simple (Words only)',[],false]
+];
+
+function syncFx(){
+  const picked=Array.from($('fxGrid').querySelectorAll('input:checked')).map(x=>x.dataset.fx);
+  const base=$('brief').value.replace(/\n*Selected effects:[^\n]*/g,'').trim();
+  $('brief').value=picked.length?(base?base+'\n':'')+'Selected effects: '+picked.join('; '):base;
+}
+bundleDefs.forEach(([name,labels,isPrimary])=>{
+  const b=document.createElement('button');b.textContent=name;if(isPrimary)b.className='primary';
+  b.onclick=()=>{
+    const s=new Set(labels);
+    $('fxGrid').querySelectorAll('input').forEach(cb=>cb.checked=s.has(cb.dataset.label));
+    syncFx();note('Picked look: '+name);
+  };
+  $('bundles').append(b);
+});
+fxDefs.forEach(([label,inst],i)=>{
+  const wrap=document.createElement('label');
+  const cb=document.createElement('input');cb.type='checkbox';cb.dataset.fx=inst;cb.dataset.label=label;cb.checked=i<5||i===10;cb.onchange=syncFx;
+  wrap.append(cb,document.createTextNode(label));$('fxGrid').append(wrap);
+});
+
+async function refresh(first=false){
+  const res=await fetch('/api/state');state=await res.json();
+  $('status').textContent=state.status;
+  $('buildTop').disabled=$('buildBtn').disabled=state.busy;
+  if(first){
+    $('model').replaceChildren(...state.models.map(m=>new Option(m.label,m.id)));
+  }
+  const prevStyle=$('style').value;
+  $('style').replaceChildren(...state.styles.map(s=>new Option(s.label||s.name,s.name)));
+  if(prevStyle&&state.styles.some(s=>s.name===prevStyle))$('style').value=prevStyle;
+  const customRefs=state.styles.filter(s=>s.custom);
+  if(customRefs.length>1){
+    const prevMix=new Set(Array.from(document.querySelectorAll('.mixRef:checked')).map(x=>x.value));
+    $('multiRefWrap').innerHTML='<small class="tip">Blend extra saved references into this video:</small><div class="flex" style="margin-top:4px">'+customRefs.map(r=>'<label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500"><input type="checkbox" class="mixRef" value="'+r.name+'"'+(prevMix.has(r.name)?' checked':'')+'> '+(r.label||r.name)+'</label>').join('')+'</div>';
+  }else{$('multiRefWrap').innerHTML=''}
+  renderSelectedRefFrames();
+  const checked=new Set(Array.from(document.querySelectorAll('.clipCb:checked')).map(x=>x.value));
+  const wantMain=$('incMain').checked, wantBroll=$('incBroll').checked;
+  const visibleClips=state.clips.filter(c=>c.kind==='broll'?wantBroll:wantMain);
+  $('clipList').replaceChildren(...visibleClips.map(c=>{
+    const d=document.createElement('div');d.className='clip-row';
+    const cb=document.createElement('input');cb.type='checkbox';cb.className='clipCb';cb.value=c.id;cb.checked=first||checked.size===0||checked.has(c.id);
+    const badge=c.kind==='broll'?'[B-roll] ':'[Main] ';
+    d.append(cb,document.createTextNode(`${badge}${c.name} · ${c.duration}s`));return d;
+  }));
+  const prevCfxClip=$('cfxClip').value;
+  $('cfxClip').replaceChildren(new Option('(Choose an uploaded clip or upload below)',''),...state.clips.map(c=>new Option((c.kind==='broll'?'[B-roll] ':'[Main] ')+c.name,c.id)));
+  if(prevCfxClip&&state.clips.some(c=>c.id===prevCfxClip))$('cfxClip').value=prevCfxClip;
+  const prevCfxChecked=new Set(Array.from(document.querySelectorAll('.customFxCb:checked')).map(x=>x.value));
+  const cfx=state.customEffects||[];
+  if(cfx.length){
+    $('savedCustomFxWrap').innerHTML='<b style="color:#c4b5fd">Your Saved Individual Effects (tick to include):</b><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:8px">'+cfx.map(e=>'<div style="background:#0b1220;border:1px solid var(--line);border-radius:10px;padding:10px">'+(e.thumb?'<img src="'+e.thumb+'" style="width:100%;height:96px;object-fit:cover;border-radius:6px;margin-bottom:6px">':'')+'<div class="flex" style="gap:6px"><label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;flex:1"><input type="checkbox" class="customFxCb" value="'+e.id+'"'+(prevCfxChecked.has(e.id)?' checked':'')+'> <b>'+e.name.replace(/</g,'&lt;')+'</b></label><button type="button" class="delCfxBtn" data-id="'+e.id+'" style="padding:2px 8px;font-size:12px">×</button></div><small class="tip">'+e.motion+(e.note?' · '+e.note.replace(/</g,'&lt;'):'')+'</small></div>').join('')+'</div>';
+    document.querySelectorAll('.delCfxBtn').forEach(b=>b.onclick=async()=>{
+      await fetch('/api/delete-effect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:b.dataset.id})});
+      await refresh();note('Removed custom effect.');
+    });
+  }else{$('savedCustomFxWrap').innerHTML=''}
+  const curExp=$('exportSelect').value;
+  $('exportSelect').replaceChildren(...state.exports.map(e=>new Option(e.name,e.id)));
+  if(curExp&&state.exports.some(e=>e.id===curExp))$('exportSelect').value=curExp;
+  else if(state.exports.length&&!$('player').src)$('player').src='/api/video/'+encodeURIComponent(state.exports[0].id);
+}
+$('exportSelect').onchange=()=>$('player').src='/api/video/'+encodeURIComponent($('exportSelect').value);
+$('openExportsBtn').onclick=()=>fetch('/api/open-exports',{method:'POST'});
+
+function renderSelectedRefFrames(){
+  const sel=state.styles.find(s=>s.name===$('style').value);
+  if(!sel||!sel.frames||!sel.frames.length){$('refResult').innerHTML='';return}
+  $('refResult').innerHTML='<div style="padding:12px;background:#0b1220;border:1px solid var(--line);border-radius:12px"><div class="flex"><b>Saved Style: '+(sel.label||sel.name)+'</b> · Average shot: <b>'+sel.average+'s</b> · Cuts: <b>'+sel.cuts.length+'</b><span class="space"></span><button type="button" class="primary" id="applyRefOneClick">⚡ Use this exact style &amp; format</button></div>'+(sel.whatLiked?'<div style="color:#cbd5e1;margin:6px 0"><b>What you liked:</b> '+sel.whatLiked.replace(/</g,'&lt;')+'</div>':'')+'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px">'+sel.frames.map(fr=>'<div style="text-align:center"><img src="'+fr.url+'" style="width:100%;border-radius:8px;border:1px solid #2b4263"><small style="color:#94a3b8">'+fr.time+'s</small></div>').join('')+'</div></div>';
+  const btn=$('applyRefOneClick');
+  if(btn)btn.onclick=()=>{
+    if(sel.refType)$('format').value=sel.refType;
+    if(sel.whatLiked&&!$('wantBox').value.includes(sel.whatLiked)){
+      $('wantBox').value=($('wantBox').value.trim()?($('wantBox').value.trim()+'\n'):'')+sel.whatLiked;
+    }
+    note('Applied "'+sel.label+'" — ready to click "Make My Video"!');
+  };
+}
+$('style').onchange=renderSelectedRefFrames;
+document.querySelectorAll('.refChip').forEach(b=>b.onclick=()=>{
+  const cur=$('refLiked').value.trim();
+  $('refLiked').value=cur?(cur+'. '+b.dataset.v):b.dataset.v;
+});
+
+$('analyseRefBtn').onclick=async()=>{
+  const name=$('refName').value.trim()||'My Reference Style';
+  const link=$('refLink').value.trim();
+  const liked=$('refLiked').value.trim();
+  const refType=$('refType').value;
+  const startTs=$('refStart').value.trim();
+  const endTs=$('refEnd').value.trim();
+  const file=$('refFile').files[0];
+  if(!link&&!file)return note('Paste a YouTube, Short, or Reel link — or choose a saved video file first.');
+  $('analyseRefBtn').disabled=true;
+  note('Analysing reference video & extracting frame-by-frame design...');
+  try{
+    let res;
+    if(file){
+      res=await fetch('/api/study-file',{method:'POST',headers:{'X-Style-Name':encodeURIComponent(name),'X-What-Liked':encodeURIComponent(liked),'X-Ref-Type':encodeURIComponent(refType)},body:file});
+    }else{
+      res=await fetch('/api/study-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,link,whatLiked:liked,refType,startTs,endTs})});
+    }
+    const data=await res.json();
+    if(!res.ok){note(data.error||'Could not analyse reference.');return}
+    $('refFile').value='';$('refLink').value='';
+    await refresh();
+    $('style').value=data.name;
+    if(data.refType)$('format').value=data.refType;
+    renderSelectedRefFrames();
+    note('Saved reference style "'+name+'" ('+data.average+'s pace, '+data.cuts.length+' cuts) — click "⚡ Use this exact style & format" or hit Make My Video!');
+  }catch(e){note('Analysis failed: '+e.message)}
+  finally{$('analyseRefBtn').disabled=false}
+};
+
+$('saveCfxBtn').onclick=async()=>{
+  const name=$('cfxName').value.trim();
+  if(!name)return note('Give your individual effect a name first.');
+  const motion=$('cfxMotion').value, noteTxt=$('cfxNote').value.trim(), time=$('cfxTime').value.trim()||'1';
+  const file=$('cfxFile').files[0], clipId=$('cfxClip').value;
+  $('saveCfxBtn').disabled=true;
+  note('Saving individual effect "'+name+'"...');
+  try{
+    let res;
+    if(file){
+      res=await fetch('/api/save-effect-file',{method:'POST',headers:{'X-Effect-Name':encodeURIComponent(name),'X-Effect-Motion':encodeURIComponent(motion),'X-Effect-Note':encodeURIComponent(noteTxt),'X-Effect-Time':encodeURIComponent(time)},body:file});
+    }else{
+      res=await fetch('/api/save-effect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,motion,note:noteTxt,time,clipId})});
+    }
+    const data=await res.json();
+    if(!res.ok){note(data.error||'Could not save effect.');return}
+    $('cfxName').value='';$('cfxNote').value='';$('cfxFile').value='';
+    await refresh();
+    const cb=document.querySelector('.customFxCb[value="'+data.id+'"]');
+    if(cb)cb.checked=true;
+    note('Saved "'+data.name+'" to your Effects Library & ticked it on!');
+  }catch(e){note('Failed: '+e.message)}
+  finally{$('saveCfxBtn').disabled=false}
+};
+
+async function uploadFiles(files,kind){
+  for(const f of files){
+    note('Adding '+f.name+'...');
+    const r=await fetch('/api/upload',{method:'POST',headers:{'X-File-Name':encodeURIComponent(f.name),'X-Clip-Kind':kind},body:f});
+    if(!r.ok){note((await r.json()).error);return}
+  }
+  note('Videos added! Click "Next: Step 2 →"');await refresh();
+}
+$('uploadInput').onchange=async e=>{await uploadFiles(e.target.files,'main');e.target.value=''};
+$('brollInput').onchange=async e=>{await uploadFiles(e.target.files,'broll');e.target.value=''};
+$('incMain').onchange=$('incBroll').onchange=()=>refresh();
+$('aiPickClipsBtn').onclick=()=>{
+  const words=($('brief').value+' '+$('script').value).toLowerCase().match(/[a-z0-9]{3,}/g)||[];
+  const scored=Array.from(document.querySelectorAll('.clipCb')).map(cb=>{
+    const name=cb.value.toLowerCase();
+    const hits=words.reduce((a,w)=>a+(name.includes(w)?1:0),0);
+    return {cb,hits,isBroll:cb.value.startsWith('broll/')};
+  }).sort((a,b)=>b.hits-a.hits);
+  const picks=new Set(scored.slice(0,Math.max(4,Math.min(8,scored.length))).map(x=>x.cb));
+  scored.forEach(x=>x.cb.checked=picks.has(x.cb));
+  note('Selected '+picks.size+' best-matching Main & B-roll clips for your script.');
+};
+let recMedia=null,recChunks=[],recInterval=null,recSec=0;
+$('recBtn').onclick=async()=>{
+  if(recMedia&&recMedia.state==='recording'){
+    recMedia.stop();clearInterval(recInterval);$('recBtn').textContent='🎙️ Record Voiceover';$('recTimer').textContent='';return;
+  }
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    recChunks=[];recSec=0;
+    recMedia=new MediaRecorder(stream);
+    recMedia.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};
+    recMedia.onstop=async()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      const blob=new Blob(recChunks,{type:recMedia.mimeType||'audio/webm'});
+      $('voicePreview').src=URL.createObjectURL(blob);$('voicePreview').hidden=false;
+      note('Saving recorded voiceover...');
+      await fetch('/api/voice',{method:'POST',body:blob});
+      $('useVoice').checked=true;note('Voiceover recorded & attached!');await refresh();
+    };
+    recMedia.start();
+    $('recBtn').textContent='⏹ Stop Recording';
+    $('recTimer').textContent='Recording 0s...';
+    recInterval=setInterval(()=>{recSec++;$('recTimer').textContent='Recording '+recSec+'s...'},1000);
+  }catch(e){note('Microphone permission needed to record voiceover.')}
+};
+$('voiceInput').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  note('Saving voiceover...');
+  await fetch('/api/voice',{method:'POST',body:f});
+  $('useVoice').checked=true;note('Voiceover ready!');await refresh();
+};
+async function runPlan(force=true){
+  note('Writing script & voiceover with '+$('model').selectedOptions[0].textContent+'...');
+  const r=await (await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    model:$('model').value,brief:$('brief').value,want:$('wantBox').value,dontWant:$('dontWantBox').value,
+    script:$('script').value,voiceScript:$('voiceScript').value,force
+  })})).json();
+  $('title').value=r.title||$('title').value;
+  $('script').value=(r.lines||[]).join('\n');
+  if(r.voiceScript)$('voiceScript').value=r.voiceScript;
+  if(r.style)$('style').value=r.style;
+  note('Script & voiceover ready! Read it aloud to record, or click "Next: Step 3 →"');
+}
+$('planBtn').onclick=()=>runPlan(true);
+$('pullVoiceScriptBtn').onclick=()=>runPlan(true);
+$('copyVoToCaptionsBtn').onclick=()=>{
+  const vo=$('voiceScript').value.trim();
+  if(!vo)return note('Type or pull a voiceover script first.');
+  const parts=vo.split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
+  $('script').value=parts.join('\n');
+  note('Copied voiceover script into on-screen captions ('+parts.length+' lines).');
+};
+async function startBuild(){
+  syncFx();
+  if(!$('script').value.trim()&&($('brief').value.trim()||$('voiceScript').value.trim())){
+    if($('voiceScript').value.trim()&&!$('brief').value.trim()){
+      $('copyVoToCaptionsBtn').onclick();
+    }else{
+      note('Auto-writing script from your prompt...');
+      await runPlan(true);
+    }
+  }
+  const mixNotes=Array.from(document.querySelectorAll('.mixRef:checked')).map(cb=>{const r=state.styles.find(s=>s.name===cb.value);return r?.whatLiked||''}).filter(Boolean).join('; ');
+  const fullBrief=mixNotes?($('brief').value+'\nExtra reference notes: '+mixNotes):$('brief').value;
+  const clips=Array.from(document.querySelectorAll('.clipCb:checked')).map(x=>x.value);
+  const payload={
+    clips,format:$('format').value,title:$('title').value,brief:fullBrief,want:$('wantBox').value,dontWant:$('dontWantBox').value,
+    script:$('script').value,style:$('style').value,
+    useVoice:$('useVoice').checked,captions:$('captions').checked,autoEffects:true,
+    brandName:$('brandName').value,brandTagline:$('brandTagline').value,
+    headerColor:$('headerColor').value,captionColor:$('captionColor').value,
+    captionHighlightColor:$('captionHighlightColor').value,captionColorMode:$('captionColorMode').value,
+    captionShadow:$('captionShadow').value,captionOutline:$('captionOutline').value,
+    captionOutlineColor:$('captionOutlineColor').value,visualColor:$('visualColor').value,
+    transition:$('transition').value,fontStyle:$('fontStyle').value,
+    customEffects:Array.from(document.querySelectorAll('.customFxCb:checked')).map(cb=>(state.customEffects||[]).find(e=>e.id===cb.value)).filter(Boolean)
+  };
+  const r=await fetch('/api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(!r.ok){note((await r.json()).error);return}
+  note('Building your video now...');showTab('s5');
+  const poll=setInterval(async()=>{
+    await refresh();
+    if(!state.busy){
+      clearInterval(poll);
+      if(state.exports.length){$('exportSelect').value=state.exports[0].id;$('player').src='/api/video/'+encodeURIComponent(state.exports[0].id)+'?t='+Date.now();note('Done! Watch your video below.');}
+    }
+  },2000);
+}
+$('buildTop').onclick=$('buildBtn').onclick=startBuild;
+$('reeditBtn').onclick=async()=>{
+  const fb=$('reeditNote').value.trim();if(!fb)return note('Type what you want changed first.');
+  $('brief').value=($('brief').value.trim()+'\nRe-edit feedback: '+fb).trim();
+  $('reeditNote').value='';
+  await $('planBtn').onclick();
+  await startBuild();
+};
+refresh(true);setInterval(()=>refresh(false),4000);
+</script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+import json, os, re, shutil, subprocess as sp, tempfile, urllib.request
+from pathlib import Path
+
+FLAGS = sp.CREATE_NO_WINDOW if os.name == "nt" else 0
+
+
+def _find_claude():
+    exe = shutil.which("claude")
+    if exe:
+        return exe
+    if os.name == "nt":
+        p = Path(os.environ.get("APPDATA", "")) / "npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def _find_codex():
+    exe = shutil.which("codex")
+    if exe:
+        return exe
+    if os.name == "nt":
+        ps = (
+            "$p = (Get-Process -Name 'codex' -ErrorAction SilentlyContinue | Select-Object -First 1).Path; "
+            "if (-not $p) { "
+            "  $pkgs = Get-AppxPackage -Name 'OpenAI.Codex*' -ErrorAction SilentlyContinue; "
+            "  foreach ($k in $pkgs) { "
+            "    $c = Join-Path $k.InstallLocation 'app\\resources\\codex.exe'; "
+            "    if (Test-Path -LiteralPath $c) { $p = $c; break } "
+            "  } "
+            "} "
+            "if ($p) { Write-Output $p }"
+        )
+        try:
+            out = sp.run(
+                ["powershell.exe", "-NoProfile", "-Command", ps],
+                stdout=sp.PIPE, stderr=sp.PIPE, timeout=6, creationflags=FLAGS,
+            ).stdout.decode("utf8", "replace").strip()
+            if out and Path(out).is_file():
+                return out
+        except Exception:
+            pass
+    return None
+
+
+def _find_gemini():
+    return shutil.which("gemini")
+
+
+def _ollama_models():
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5) as f:
+            return [m["name"] for m in json.load(f).get("models", []) if "cloud" not in m["name"].lower()]
+    except Exception:
+        return []
+
+
+def detect_models():
+    models = []
+    for m in _ollama_models():
+        models.append({"id": f"ollama/{m}", "label": f"Local Ollama · {m}", "kind": "ollama"})
+    if _find_codex():
+        models.append({"id": "codex", "label": "Codex / ChatGPT CLI", "kind": "cli"})
+    if _find_claude():
+        models.append({"id": "claude", "label": "Claude Code CLI", "kind": "cli"})
+    if _find_gemini():
+        models.append({"id": "gemini", "label": "Gemini CLI", "kind": "cli"})
+    models.append({"id": "builtin", "label": "Built-in Smart Planner (Offline · No AI needed)", "kind": "builtin"})
+    return models
+
+
+def _parse_duration(text, fallback=15.0):
+    m_sec = re.search(r"\b(\d{1,3})\s*(?:seconds?|secs?|s)\b", text, re.I)
+    if m_sec:
+        val = float(m_sec.group(1))
+        if 4 <= val <= 120:
+            return val
+    m_min = re.search(r"\b([12])\s*(?:minutes?|mins?)\b", text, re.I)
+    if m_min:
+        return float(m_min.group(1)) * 60.0
+    return fallback
+
+
+def _pick_style(text):
+    t = text.lower()
+    if re.search(r"fast|hype|viral|punchy|checklist|quick", t):
+        return "viral-fast"
+    if re.search(r"youtube|explainer|chapter|breakdown|guide", t):
+        return "explainer-clean"
+    if re.search(r"story|journey|personal|day\s+\d", t):
+        return "storytelling"
+    return "coaching-cue"
+
+
+def plan_edit(model_id, brief, script="", want="", dont_want="", voice_script="", force_ai=False):
+    brief = (brief or "").strip()
+    script = (script or "").strip()
+    want = (want or "").strip()
+    dont_want = (dont_want or "").strip()
+    voice_script = (voice_script or "").strip()
+    combined = "\n".join(x for x in [
+        brief,
+        f"DO WANT / MUST INCLUDE: {want}" if want else "",
+        f"DO NOT WANT / STRICTLY AVOID: {dont_want}" if dont_want else "",
+    ] if x).strip()
+    target_dur = _parse_duration(combined + " " + script + " " + voice_script, 15.0)
+    auto_style = _pick_style(combined + " " + script)
+
+    if script and not force_ai:
+        lines = [x.strip() for x in script.splitlines() if x.strip()]
+        vo = voice_script or ". ".join(l.rstrip(".!?") for l in lines) + ("." if lines else "")
+        return {"title": lines[0][:48] if lines else "My Reel", "lines": lines, "voiceScript": vo, "style": auto_style, "duration": target_dur}
+
+    if model_id == "builtin" or not combined:
+        src_text = brief or voice_script or script
+        parts = [s.strip() for s in re.split(r"[.!?\n]+", src_text) if s.strip() and not s.lower().startswith("selected effects:")][:6]
+        if not parts:
+            parts = ["Hook your viewer in the first 2 seconds", "Show the key adjustment clearly", "End on one actionable takeaway"]
+        vo = voice_script or " ".join(p.rstrip(".!?") + "." for p in parts)
+        return {"title": parts[0][:48], "lines": parts, "voiceScript": vo, "style": auto_style, "duration": target_dur}
+
+    sys_prompt = (
+        "You write concise spoken video scripts and matching on-screen caption lines. Return ONLY JSON: "
+        '{"title":"short title","lines":["short line 1","short line 2",...],"voiceScript":"natural spoken voiceover script to read aloud","style":"coaching-cue|viral-fast|explainer-clean|storytelling"}. '
+        "Give 4 to 7 crisp on-screen lines and a smooth spoken voiceScript that strictly follows every DO WANT rule and avoids every DO NOT WANT item. Natural human tone, no hashtags or emojis."
+    )
+    user_msg = combined + (f"\n\nExisting notes/script to refine:\n{script or voice_script}" if (script or voice_script) else "")
+    raw = ""
+    try:
+        if model_id.startswith("ollama/"):
+            m = model_id.split("/", 1)[1]
+            body = json.dumps({
+                "model": m,
+                "stream": False,
+                "format": "json",
+                "messages": [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_msg}],
+                "options": {"temperature": 0.25},
+            }).encode()
+            req = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=body, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                raw = json.load(r)["message"]["content"]
+        elif model_id == "claude" and _find_claude():
+            cp = sp.run([_find_claude(), "-p", "--tools", "", "--no-session-persistence", "--output-format", "text"], input=(sys_prompt + "\n\n" + user_msg).encode(), capture_output=True, timeout=120, creationflags=FLAGS)
+            raw = cp.stdout.decode("utf8", "replace")
+        elif model_id == "codex" and _find_codex():
+            with tempfile.TemporaryDirectory() as td:
+                out_f = Path(td) / "out.txt"
+                sp.run([_find_codex(), "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-o", str(out_f), "-"], cwd=td, input=(sys_prompt + "\n\n" + user_msg).encode(), capture_output=True, timeout=120, creationflags=FLAGS)
+                if out_f.exists():
+                    raw = out_f.read_text(encoding="utf8")
+        elif model_id == "gemini" and _find_gemini():
+            cp = sp.run([_find_gemini(), "-p", sys_prompt + "\n\n" + user_msg], capture_output=True, timeout=120, creationflags=FLAGS)
+            raw = cp.stdout.decode("utf8", "replace")
+
+        cleaned = re.sub(r"```(?:json)?|```", "", raw).strip()
+        data = json.loads(cleaned)
+        lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()]
+        vo = str(data.get("voiceScript") or "").strip() or (" ".join(l.rstrip(".!?") + "." for l in lines) if lines else "")
+        if lines:
+            return {
+                "title": str(data.get("title") or lines[0])[:48],
+                "lines": lines,
+                "voiceScript": vo,
+                "style": data.get("style") if data.get("style") in ("coaching-cue", "viral-fast", "explainer-clean", "storytelling") else auto_style,
+                "duration": target_dur,
+            }
+    except Exception:
+        pass
+
+    return plan_edit("builtin", brief, "", want, dont_want, voice_script, force_ai=False)
