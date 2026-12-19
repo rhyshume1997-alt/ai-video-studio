@@ -195,6 +195,24 @@ small.tip{display:block;color:var(--muted);margin-top:4px}
             </select>
           </div>
           <div>
+            <label>Header position on screen</label>
+            <select id="headerPosition" style="width:100%">
+              <option value="top">Top (Recommended)</option>
+              <option value="upper">Upper-Middle</option>
+              <option value="center">Dead Center</option>
+              <option value="bottom">Bottom</option>
+            </select>
+          </div>
+          <div>
+            <label>Caption position on screen</label>
+            <select id="captionPosition" style="width:100%">
+              <option value="lower">Lower-Third (Recommended)</option>
+              <option value="center">Middle of Screen</option>
+              <option value="bottom">Near Bottom</option>
+              <option value="top">Top of Screen</option>
+            </select>
+          </div>
+          <div>
             <label>Clip transitions</label>
             <select id="transition" style="width:100%">
               <option value="zoom">Punch Zoom Cut</option>
@@ -627,7 +645,9 @@ async function startBuild(){
     headerColor:$('headerColor').value,captionColor:$('captionColor').value,
     captionHighlightColor:$('captionHighlightColor').value,captionColorMode:$('captionColorMode').value,
     captionShadow:$('captionShadow').value,captionOutline:$('captionOutline').value,
-    captionOutlineColor:$('captionOutlineColor').value,visualColor:$('visualColor').value,
+    captionOutlineColor:$('captionOutlineColor').value,
+    headerPosition:$('headerPosition').value,captionPosition:$('captionPosition').value,
+    visualColor:$('visualColor').value,
     transition:$('transition').value,fontStyle:$('fontStyle').value,
     customEffects:Array.from(document.querySelectorAll('.customFxCb:checked')).map(cb=>(state.customEffects||[]).find(e=>e.id===cb.value)).filter(Boolean)
   };

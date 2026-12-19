@@ -346,6 +346,8 @@ def run_build(job: dict):
                 "captionShadow": str(job.get("captionShadow") or "soft"),
                 "captionOutline": str(job.get("captionOutline") or "thin"),
                 "captionOutlineColor": str(job.get("captionOutlineColor") or "#000000"),
+                "headerPosition": str(job.get("headerPosition") or "top"),
+                "captionPosition": str(job.get("captionPosition") or "lower"),
                 "visualColor": str(job.get("visualColor") or job.get("brandColor") or "#3078FF"),
                 "transition": str(job.get("transition") or "cut"),
                 "fontStyle": str(job.get("fontStyle") or "modern"),

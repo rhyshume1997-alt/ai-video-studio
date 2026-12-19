@@ -38,6 +38,8 @@ const schema = z.object({
   captionShadow: z.enum(['none', 'soft', 'heavy', 'glow']).optional(),
   captionOutline: z.enum(['none', 'thin', 'bold']).optional(),
   captionOutlineColor: z.string().optional(),
+  headerPosition: z.enum(['top', 'upper', 'center', 'bottom']).optional(),
+  captionPosition: z.enum(['top', 'center', 'lower', 'bottom']).optional(),
   visualColor: z.string().optional(),
   transition: z.enum(['cut', 'zoom', 'fade', 'flash', 'slide', 'whip']).optional(),
   fontStyle: z.enum(['modern', 'impact', 'serif', 'mono']).optional(),
@@ -94,6 +96,15 @@ const StudioComposition: React.FC<Props> = (p) => {
 
   const line = p.captions === false ? undefined : p.lines.find((x) => frame(x.start) <= f && f < frame(x.end));
   const isHook = line === p.lines[0];
+  const headerPos = p.headerPosition || 'top';
+  const captionPos = p.captionPosition || 'lower';
+  const posStyle = (pos: string, hook: boolean): React.CSSProperties => {
+    if (pos === 'top') return { top: wide ? 72 : 185 };
+    if (pos === 'upper') return { top: wide ? 170 : 340 };
+    if (pos === 'center') return { top: '50%', transform: 'translateY(-50%)' };
+    if (pos === 'bottom') return { bottom: wide ? 52 : 190 };
+    return hook ? { top: wide ? 90 : 245 } : { bottom: wide ? 86 : 360 };
+  };
   const shadowCss =
     shadowMode === 'none'
       ? 'none'
@@ -166,7 +177,7 @@ const StudioComposition: React.FC<Props> = (p) => {
             position: 'absolute',
             left: wide ? 140 : 80,
             right: wide ? 140 : 80,
-            ...(isHook ? { top: wide ? 90 : 245 } : { bottom: wide ? 86 : 360 }),
+            ...posStyle(isHook ? headerPos : captionPos, isHook),
             textAlign: 'center',
             color: isHook ? headerCol : captionCol,
             fontFamily: chosenFont,
