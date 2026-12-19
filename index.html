@@ -47,6 +47,7 @@ small.tip{display:block;color:var(--muted);margin-top:4px}
     <div class="flex">
       <label style="margin:0">AI on your PC:</label>
       <select id="model"></select>
+      <button id="aiSetupBtn" type="button">⚙️ Connect / Pin Model</button>
       <label style="margin:0">Video type:</label>
       <select id="format">
         <option value="reel">Instagram Reel (9:16 Vertical)</option>
@@ -58,6 +59,30 @@ small.tip{display:block;color:var(--muted);margin-top:4px}
     </div>
     <small class="tip">Follow steps 1 → 5 above. Everything stays on your computer.</small>
     <div id="note" role="status"></div>
+    <div id="aiSetupPanel" hidden style="margin-top:12px;padding:14px;background:#0b1220;border:1px solid #2b4263;border-radius:12px">
+      <div class="flex"><b>Connect AI Models &amp; Pin Exact Versions</b><span class="space"></span><button type="button" id="closeAiSetupBtn">Close</button></div>
+      <div id="aiDetectSummary" style="margin:8px 0;color:#cbd5e1;font-size:14px"></div>
+      <div class="grid" style="gap:12px">
+        <div>
+          <label>Pin exact ChatGPT / Codex model (optional)</label>
+          <input type="text" id="setCodexModel" placeholder="e.g. gpt-5.4, gpt-6.3, o3 (blank = latest)">
+          <label>Pin exact Claude model (optional)</label>
+          <input type="text" id="setClaudeModel" placeholder="e.g. opus, sonnet, claude-opus-4-6">
+          <label>Pin exact Gemini model (optional)</label>
+          <input type="text" id="setGeminiModel" placeholder="e.g. gemini-2.5-pro">
+        </div>
+        <div>
+          <label>Optional API Keys (only needed if not using CLI apps — stays local)</label>
+          <input type="password" id="setOpenaiKey" placeholder="OpenAI API key (sk-...)" style="width:100%;margin-bottom:6px">
+          <input type="password" id="setAnthropicKey" placeholder="Anthropic Claude API key (sk-ant-...)" style="width:100%;margin-bottom:6px">
+          <input type="password" id="setGrokKey" placeholder="xAI Grok API key (xai-...)" style="width:100%">
+        </div>
+      </div>
+      <div class="flex" style="margin-top:10px">
+        <button type="button" id="saveAiSettingsBtn" class="primary">Save &amp; Refresh Models</button>
+        <small class="tip" style="margin:0">No API key needed if you sign in via <code>codex login</code>, <code>claude login</code>, <code>gemini</code>, or install <a href="https://ollama.com" target="_blank" style="color:#7dd3fc">Ollama</a>.</small>
+      </div>
+    </div>
   </div>
 
   <section id="s1">
@@ -367,6 +392,20 @@ async function refresh(first=false){
   $('buildTop').disabled=$('buildBtn').disabled=state.busy;
   if(first){
     $('model').replaceChildren(...state.models.map(m=>new Option(m.label,m.id)));
+    if(state.aiSettings){
+      $('setCodexModel').value=state.aiSettings.codexModel||'';
+      $('setClaudeModel').value=state.aiSettings.claudeModel||'';
+      $('setGeminiModel').value=state.aiSettings.geminiModel||'';
+    }
+  }
+  if(state.aiSettings&&state.aiSettings.detected){
+    const d=state.aiSettings.detected;
+    $('aiDetectSummary').innerHTML=
+      'Detected on this computer: '+
+      '<b>ChatGPT/Codex:</b> '+(d.codex?'✅ Ready':'Not installed (install Codex app or <code>npm i -g @openai/codex && codex login</code>)')+' · '+
+      '<b>Claude:</b> '+(d.claude?'✅ Ready':'Not installed (<code>npm i -g @anthropic-ai/claude-code && claude login</code>)')+' · '+
+      '<b>Gemini:</b> '+(d.gemini?'✅ Ready':'Not installed')+' · '+
+      '<b>Ollama:</b> '+(d.ollama?('✅ '+d.ollama+' local models'):'Not running');
   }
   const prevStyle=$('style').value;
   $('style').replaceChildren(...state.styles.map(s=>new Option(s.label||s.name,s.name)));
@@ -403,6 +442,20 @@ async function refresh(first=false){
   if(curExp&&state.exports.some(e=>e.id===curExp))$('exportSelect').value=curExp;
   else if(state.exports.length&&!$('player').src)$('player').src='/api/video/'+encodeURIComponent(state.exports[0].id);
 }
+$('aiSetupBtn').onclick=()=>$('aiSetupPanel').hidden=!$('aiSetupPanel').hidden;
+$('closeAiSetupBtn').onclick=()=>$('aiSetupPanel').hidden=true;
+$('saveAiSettingsBtn').onclick=async()=>{
+  const body={codexModel:$('setCodexModel').value,claudeModel:$('setClaudeModel').value,geminiModel:$('setGeminiModel').value};
+  if($('setOpenaiKey').value.trim())body.openaiKey=$('setOpenaiKey').value.trim();
+  if($('setAnthropicKey').value.trim())body.anthropicKey=$('setAnthropicKey').value.trim();
+  if($('setGrokKey').value.trim())body.grokKey=$('setGrokKey').value.trim();
+  const r=await (await fetch('/api/ai-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  $('setOpenaiKey').value='';$('setAnthropicKey').value='';$('setGrokKey').value='';
+  if(r.models)$('model').replaceChildren(...r.models.map(m=>new Option(m.label,m.id)));
+  $('aiSetupPanel').hidden=true;
+  note('Saved AI model settings & refreshed dropdown!');
+};
+
 $('exportSelect').onchange=()=>$('player').src='/api/video/'+encodeURIComponent($('exportSelect').value);
 $('openExportsBtn').onclick=()=>fetch('/api/open-exports',{method:'POST'});
 

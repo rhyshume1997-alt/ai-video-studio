@@ -449,6 +449,7 @@ class Handler(BaseHTTPRequestHandler):
                 "busy": state["busy"],
                 "status": state["status"],
                 "models": providers.detect_models(),
+                "aiSettings": providers.public_settings(),
                 "styles": list_styles(),
                 "customEffects": list_custom_effects(),
                 "clips": list_clips(),
@@ -560,6 +561,8 @@ class Handler(BaseHTTPRequestHandler):
                 ))
             except Exception as e:
                 return self._json({"error": str(e)}, 400)
+        if path == "/api/ai-settings":
+            return self._json({"ok": True, "aiSettings": providers.save_settings(data), "models": providers.detect_models()})
         if path == "/api/plan":
             return self._json(providers.plan_edit(
                 data.get("model", "builtin"),

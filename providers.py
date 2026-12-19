@@ -55,16 +55,74 @@ def _ollama_models():
         return []
 
 
+SETTINGS_FILE = Path(__file__).resolve().parent / "workspace" / "ai-settings.json"
+
+
+def load_settings():
+    if SETTINGS_FILE.is_file():
+        try:
+            return json.loads(SETTINGS_FILE.read_text(encoding="utf8"))
+        except Exception:
+            pass
+    return {}
+
+
+def save_settings(data: dict):
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    cur = load_settings()
+    for k in ("codexModel", "claudeModel", "geminiModel", "openaiKey", "anthropicKey", "grokKey"):
+        if k in data:
+            cur[k] = str(data[k] or "").strip()
+    SETTINGS_FILE.write_text(json.dumps(cur, indent=2), encoding="utf8")
+    return {k: (bool(v) if k.endswith("Key") else v) for k, v in cur.items()}
+
+
+def public_settings():
+    cur = load_settings()
+    return {
+        "codexModel": cur.get("codexModel", ""),
+        "claudeModel": cur.get("claudeModel", ""),
+        "geminiModel": cur.get("geminiModel", ""),
+        "hasOpenaiKey": bool(cur.get("openaiKey")),
+        "hasAnthropicKey": bool(cur.get("anthropicKey")),
+        "hasGrokKey": bool(cur.get("grokKey")),
+        "detected": {
+            "ollama": len(_ollama_models()),
+            "codex": bool(_find_codex()),
+            "claude": bool(_find_claude()),
+            "gemini": bool(_find_gemini()),
+        },
+    }
+
+
 def detect_models():
+    cfg = load_settings()
     models = []
     for m in _ollama_models():
         models.append({"id": f"ollama/{m}", "label": f"Local Ollama · {m}", "kind": "ollama"})
     if _find_codex():
-        models.append({"id": "codex", "label": "Codex / ChatGPT CLI", "kind": "cli"})
+        cm = cfg.get("codexModel", "").strip()
+        if cm:
+            models.append({"id": f"codex/{cm}", "label": f"ChatGPT / Codex · {cm}", "kind": "cli"})
+        models.append({"id": "codex", "label": "ChatGPT / Codex · Latest (Signed-in)", "kind": "cli"})
     if _find_claude():
-        models.append({"id": "claude", "label": "Claude Code CLI", "kind": "cli"})
+        clm = cfg.get("claudeModel", "").strip()
+        if clm:
+            models.append({"id": f"claude/{clm}", "label": f"Claude · {clm}", "kind": "cli"})
+        models.append({"id": "claude/opus", "label": "Claude · Opus (Best quality)", "kind": "cli"})
+        models.append({"id": "claude/sonnet", "label": "Claude · Sonnet (Fast & sharp)", "kind": "cli"})
+        models.append({"id": "claude", "label": "Claude · Default (Signed-in)", "kind": "cli"})
     if _find_gemini():
-        models.append({"id": "gemini", "label": "Gemini CLI", "kind": "cli"})
+        gm = cfg.get("geminiModel", "").strip()
+        if gm:
+            models.append({"id": f"gemini/{gm}", "label": f"Gemini · {gm}", "kind": "cli"})
+        models.append({"id": "gemini", "label": "Gemini CLI · Default (Signed-in)", "kind": "cli"})
+    if cfg.get("openaiKey"):
+        models.append({"id": f"api-openai/{cfg.get('codexModel') or 'gpt-4.1'}", "label": f"OpenAI API · {cfg.get('codexModel') or 'gpt-4.1'}", "kind": "api"})
+    if cfg.get("anthropicKey"):
+        models.append({"id": f"api-anthropic/{cfg.get('claudeModel') or 'claude-opus-4-1'}", "label": f"Anthropic API · {cfg.get('claudeModel') or 'claude-opus-4-1'}", "kind": "api"})
+    if cfg.get("grokKey"):
+        models.append({"id": "api-grok/grok-3", "label": "xAI Grok API · grok-3", "kind": "api"})
     models.append({"id": "builtin", "label": "Built-in Smart Planner (Offline · No AI needed)", "kind": "builtin"})
     return models
 
@@ -139,18 +197,49 @@ def plan_edit(model_id, brief, script="", want="", dont_want="", voice_script=""
             req = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=body, headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=120) as r:
                 raw = json.load(r)["message"]["content"]
-        elif model_id == "claude" and _find_claude():
-            cp = sp.run([_find_claude(), "-p", "--tools", "", "--no-session-persistence", "--output-format", "text"], input=(sys_prompt + "\n\n" + user_msg).encode(), capture_output=True, timeout=120, creationflags=FLAGS)
+        elif (model_id == "claude" or model_id.startswith("claude/")) and _find_claude():
+            sub_m = model_id.split("/", 1)[1] if "/" in model_id else ""
+            cmd = [_find_claude(), "-p", "--tools", "", "--no-session-persistence", "--output-format", "text"]
+            if sub_m:
+                cmd += ["--model", sub_m]
+            cp = sp.run(cmd, input=(sys_prompt + "\n\n" + user_msg).encode(), capture_output=True, timeout=120, creationflags=FLAGS)
             raw = cp.stdout.decode("utf8", "replace")
-        elif model_id == "codex" and _find_codex():
+        elif (model_id == "codex" or model_id.startswith("codex/")) and _find_codex():
+            sub_m = model_id.split("/", 1)[1] if "/" in model_id else ""
             with tempfile.TemporaryDirectory() as td:
                 out_f = Path(td) / "out.txt"
-                sp.run([_find_codex(), "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-o", str(out_f), "-"], cwd=td, input=(sys_prompt + "\n\n" + user_msg).encode(), capture_output=True, timeout=120, creationflags=FLAGS)
+                cmd = [_find_codex(), "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-o", str(out_f)]
+                if sub_m:
+                    cmd += ["-m", sub_m]
+                cmd.append("-")
+                sp.run(cmd, cwd=td, input=(sys_prompt + "\n\n" + user_msg).encode(), capture_output=True, timeout=120, creationflags=FLAGS)
                 if out_f.exists():
                     raw = out_f.read_text(encoding="utf8")
-        elif model_id == "gemini" and _find_gemini():
-            cp = sp.run([_find_gemini(), "-p", sys_prompt + "\n\n" + user_msg], capture_output=True, timeout=120, creationflags=FLAGS)
+        elif (model_id == "gemini" or model_id.startswith("gemini/")) and _find_gemini():
+            sub_m = model_id.split("/", 1)[1] if "/" in model_id else ""
+            cmd = [_find_gemini()]
+            if sub_m:
+                cmd += ["-m", sub_m]
+            cmd += ["-p", sys_prompt + "\n\n" + user_msg]
+            cp = sp.run(cmd, capture_output=True, timeout=120, creationflags=FLAGS)
             raw = cp.stdout.decode("utf8", "replace")
+        elif model_id.startswith("api-openai/") or model_id.startswith("api-grok/"):
+            cfg = load_settings()
+            is_grok = model_id.startswith("api-grok/")
+            key = cfg.get("grokKey") if is_grok else cfg.get("openaiKey")
+            url = "https://api.x.ai/v1/chat/completions" if is_grok else "https://api.openai.com/v1/chat/completions"
+            sub_m = model_id.split("/", 1)[1]
+            body = json.dumps({"model": sub_m, "messages": [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_msg}], "temperature": 0.25}).encode()
+            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                raw = json.load(r)["choices"][0]["message"]["content"]
+        elif model_id.startswith("api-anthropic/"):
+            cfg = load_settings()
+            sub_m = model_id.split("/", 1)[1]
+            body = json.dumps({"model": sub_m, "max_tokens": 1024, "system": sys_prompt, "messages": [{"role": "user", "content": user_msg}]}).encode()
+            req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={"Content-Type": "application/json", "x-api-key": cfg.get("anthropicKey", ""), "anthropic-version": "2023-06-01"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                raw = json.load(r)["content"][0]["text"]
 
         cleaned = re.sub(r"```(?:json)?|```", "", raw).strip()
         data = json.loads(cleaned)
