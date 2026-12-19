@@ -603,8 +603,10 @@ $('voiceInput').onchange=async e=>{
   await fetch('/api/voice',{method:'POST',body:f});
   $('useVoice').checked=true;note('Voiceover ready!');await refresh();
 };
+let aiClipOrder=[];
 async function runPlan(force=true){
-  note('Writing script & voiceover with '+$('model').selectedOptions[0].textContent+'...');
+  const mLabel=$('model').selectedOptions[0]?.textContent||'AI';
+  note('Directing full Remotion edit with '+mLabel+'...');
   const r=await (await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
     model:$('model').value,brief:$('brief').value,want:$('wantBox').value,dontWant:$('dontWantBox').value,
     script:$('script').value,voiceScript:$('voiceScript').value,force
@@ -612,8 +614,23 @@ async function runPlan(force=true){
   $('title').value=r.title||$('title').value;
   $('script').value=(r.lines||[]).join('\n');
   if(r.voiceScript)$('voiceScript').value=r.voiceScript;
-  if(r.style)$('style').value=r.style;
-  note('Script & voiceover ready! Read it aloud to record, or click "Next: Step 3 →"');
+  if(r.style&&state.styles.some(s=>s.name===r.style))$('style').value=r.style;
+  if(r.transition)$('transition').value=r.transition;
+  if(Array.isArray(r.effects)&&r.effects.length){
+    const fxSet=new Set(r.effects);
+    $('fxGrid').querySelectorAll('input').forEach(cb=>{
+      const hit=Array.from(fxSet).some(k=>cb.dataset.fx.includes(k));
+      cb.checked=hit;
+    });
+    syncFx();
+  }
+  if(Array.isArray(r.clipOrder)&&r.clipOrder.length){
+    aiClipOrder=r.clipOrder;
+    const pickSet=new Set(r.clipOrder);
+    document.querySelectorAll('.clipCb').forEach(cb=>cb.checked=pickSet.has(cb.value));
+  }
+  const used=r.usedModel&&r.usedModel!=='builtin'?mLabel:'Built-in Planner';
+  note('✅ Directed by '+used+' ('+(r.lines||[]).length+' lines · '+(r.transition||'zoom')+' cuts · '+(r.effects||[]).length+' Remotion graphics). Ready to build!');
 }
 $('planBtn').onclick=()=>runPlan(true);
 $('pullVoiceScriptBtn').onclick=()=>runPlan(true);
@@ -636,7 +653,8 @@ async function startBuild(){
   }
   const mixNotes=Array.from(document.querySelectorAll('.mixRef:checked')).map(cb=>{const r=state.styles.find(s=>s.name===cb.value);return r?.whatLiked||''}).filter(Boolean).join('; ');
   const fullBrief=mixNotes?($('brief').value+'\nExtra reference notes: '+mixNotes):$('brief').value;
-  const clips=Array.from(document.querySelectorAll('.clipCb:checked')).map(x=>x.value);
+  const checkedClips=Array.from(document.querySelectorAll('.clipCb:checked')).map(x=>x.value);
+  const clips=aiClipOrder.length?aiClipOrder.filter(id=>checkedClips.includes(id)).concat(checkedClips.filter(id=>!aiClipOrder.includes(id))):checkedClips;
   const payload={
     clips,format:$('format').value,title:$('title').value,brief:fullBrief,want:$('wantBox').value,dontWant:$('dontWantBox').value,
     script:$('script').value,style:$('style').value,

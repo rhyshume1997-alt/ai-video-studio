@@ -150,12 +150,13 @@ def _pick_style(text):
     return "coaching-cue"
 
 
-def plan_edit(model_id, brief, script="", want="", dont_want="", voice_script="", force_ai=False):
+def plan_edit(model_id, brief, script="", want="", dont_want="", voice_script="", force_ai=False, clips=None):
     brief = (brief or "").strip()
     script = (script or "").strip()
     want = (want or "").strip()
     dont_want = (dont_want or "").strip()
     voice_script = (voice_script or "").strip()
+    clips = clips or []
     combined = "\n".join(x for x in [
         brief,
         f"DO WANT / MUST INCLUDE: {want}" if want else "",
@@ -163,11 +164,23 @@ def plan_edit(model_id, brief, script="", want="", dont_want="", voice_script=""
     ] if x).strip()
     target_dur = _parse_duration(combined + " " + script + " " + voice_script, 15.0)
     auto_style = _pick_style(combined + " " + script)
+    valid_styles = ("coaching-cue", "viral-fast", "explainer-clean", "storytelling")
+    valid_trans = ("cut", "zoom", "fade", "flash", "slide", "whip")
+    valid_fx = [
+        "ViralHookCard", "SplitVerdict", "StatOdometer", "FreezeCalloutHUD",
+        "KineticHighlightBar", "CameraViewfinder", "RisingBarChart",
+        "AngleGauge", "TierListCard", "PovBanner", "EndCardBrand",
+    ]
+    clip_ids = [c.get("id") for c in clips if isinstance(c, dict) and c.get("id")]
 
     if script and not force_ai:
         lines = [x.strip() for x in script.splitlines() if x.strip()]
         vo = voice_script or ". ".join(l.rstrip(".!?") for l in lines) + ("." if lines else "")
-        return {"title": lines[0][:48] if lines else "My Reel", "lines": lines, "voiceScript": vo, "style": auto_style, "duration": target_dur}
+        return {
+            "title": lines[0][:48] if lines else "My Reel", "lines": lines, "voiceScript": vo,
+            "style": auto_style, "transition": "zoom", "effects": ["ViralHookCard", "KineticHighlightBar"],
+            "clipOrder": clip_ids, "duration": target_dur, "usedModel": "manual",
+        }
 
     if model_id == "builtin" or not combined:
         src_text = brief or voice_script or script
@@ -175,14 +188,27 @@ def plan_edit(model_id, brief, script="", want="", dont_want="", voice_script=""
         if not parts:
             parts = ["Hook your viewer in the first 2 seconds", "Show the key adjustment clearly", "End on one actionable takeaway"]
         vo = voice_script or " ".join(p.rstrip(".!?") + "." for p in parts)
-        return {"title": parts[0][:48], "lines": parts, "voiceScript": vo, "style": auto_style, "duration": target_dur}
+        return {
+            "title": parts[0][:48], "lines": parts, "voiceScript": vo,
+            "style": auto_style, "transition": "zoom", "effects": ["ViralHookCard", "KineticHighlightBar", "EndCardBrand"],
+            "clipOrder": clip_ids, "duration": target_dur, "usedModel": "builtin",
+        }
 
+    clip_summary = "\n".join(f"- {c.get('id')} ({c.get('kind','main')}, {c.get('duration','?')}s)" for c in clips[:20]) if clips else "(no clips uploaded yet)"
     sys_prompt = (
-        "You write concise spoken video scripts and matching on-screen caption lines. Return ONLY JSON: "
-        '{"title":"short title","lines":["short line 1","short line 2",...],"voiceScript":"natural spoken voiceover script to read aloud","style":"coaching-cue|viral-fast|explainer-clean|storytelling"}. '
-        "Give 4 to 7 crisp on-screen lines and a smooth spoken voiceScript that strictly follows every DO WANT rule and avoids every DO NOT WANT item. Natural human tone, no hashtags or emojis."
+        "You are an expert Remotion video editor and creative director. Return ONLY valid JSON with these exact keys:\n"
+        '{"title":"short title","lines":["short caption 1","short caption 2",...],"voiceScript":"natural spoken voiceover script",'
+        '"style":"coaching-cue|viral-fast|explainer-clean|storytelling",'
+        '"transition":"zoom|cut|fade|flash|slide|whip",'
+        '"effects":["ViralHookCard","SplitVerdict",...],'
+        '"clipOrder":["main/clip1.mp4","broll/clip2.mp4",...]}\n'
+        f"Available Remotion effects (pick 2-5 that genuinely fit the script, avoid any the user says they DO NOT want): {', '.join(valid_fx)}.\n"
+        "Give 4 to 7 crisp on-screen lines and a smooth spoken voiceScript. Order clipOrder using ONLY exact clip IDs from the user's clip list (intercutting B-roll with Main clips where helpful). Natural human tone, no hashtags or emojis."
     )
-    user_msg = combined + (f"\n\nExisting notes/script to refine:\n{script or voice_script}" if (script or voice_script) else "")
+    user_msg = (
+        f"PROMPT:\n{combined}\n\nAVAILABLE CLIPS:\n{clip_summary}"
+        + (f"\n\nEXISTING SCRIPT/NOTES TO REFINE:\n{script or voice_script}" if (script or voice_script) else "")
+    )
     raw = ""
     try:
         if model_id.startswith("ollama/"):
@@ -242,18 +268,27 @@ def plan_edit(model_id, brief, script="", want="", dont_want="", voice_script=""
                 raw = json.load(r)["content"][0]["text"]
 
         cleaned = re.sub(r"```(?:json)?|```", "", raw).strip()
-        data = json.loads(cleaned)
+        m_json = re.search(r"\{.*\}", cleaned, re.S)
+        data = json.loads(m_json.group(0) if m_json else cleaned)
         lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()]
         vo = str(data.get("voiceScript") or "").strip() or (" ".join(l.rstrip(".!?") + "." for l in lines) if lines else "")
+        fx = [e for e in (data.get("effects") or []) if e in valid_fx]
+        ordered = [cid for cid in (data.get("clipOrder") or []) if cid in clip_ids]
+        if not ordered:
+            ordered = clip_ids
         if lines:
             return {
                 "title": str(data.get("title") or lines[0])[:48],
                 "lines": lines,
                 "voiceScript": vo,
-                "style": data.get("style") if data.get("style") in ("coaching-cue", "viral-fast", "explainer-clean", "storytelling") else auto_style,
+                "style": data.get("style") if data.get("style") in valid_styles else auto_style,
+                "transition": data.get("transition") if data.get("transition") in valid_trans else "zoom",
+                "effects": fx or ["ViralHookCard", "KineticHighlightBar"],
+                "clipOrder": ordered,
                 "duration": target_dur,
+                "usedModel": model_id,
             }
     except Exception:
         pass
 
-    return plan_edit("builtin", brief, "", want, dont_want, voice_script, force_ai=False)
+    return plan_edit("builtin", brief, "", want, dont_want, voice_script, force_ai=False, clips=clips)

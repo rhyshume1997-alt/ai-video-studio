@@ -574,6 +574,7 @@ class Handler(BaseHTTPRequestHandler):
                 data.get("dontWant", ""),
                 data.get("voiceScript", ""),
                 bool(data.get("force", False)),
+                clips=list_clips(),
             ))
         if path == "/api/open-exports":
             if os.name == "nt":
