@@ -94,8 +94,10 @@ const StudioComposition: React.FC<Props> = (p) => {
   const transFlash = (transition === 'flash' || hasFx('flash-cut')) && cutAge >= 0 && cutAge < 6 ? 0.55 * (1 - cutAge / 6) : 0;
   const badgeFx = customFx.find((e) => e.motion === 'callout-badge');
 
+  const activeHookCard = cues.some((c) => (c.kind === 'viralHook' || c.kind === 'pov') && f >= c.from && f < c.from + c.dur);
   const line = p.captions === false ? undefined : p.lines.find((x) => frame(x.start) <= f && f < frame(x.end));
   const isHook = line === p.lines[0];
+  const hideDuplicateHook = isHook && activeHookCard;
   const headerPos = p.headerPosition || 'top';
   const captionPos = p.captionPosition || 'lower';
   const posStyle = (pos: string, hook: boolean): React.CSSProperties => {
@@ -171,7 +173,7 @@ const StudioComposition: React.FC<Props> = (p) => {
         }
       })}
 
-      {line && (
+      {line && !hideDuplicateHook && (
         <div
           style={{
             position: 'absolute',
